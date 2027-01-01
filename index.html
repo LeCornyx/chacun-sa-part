@@ -24,9 +24,16 @@ button.main{background:var(--acc);color:var(--on);border-color:var(--acc);font-w
 .num{font-variant-numeric:tabular-nums}
 .mute{color:var(--mute);font-size:.85rem}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-select.ln{font:inherit;font-size:14px;color:inherit;background:#e8eafb;border:0;border-radius:10px;padding:5px 8px;max-width:100%}
-#lnbox{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;margin-top:4px;opacity:.9}
-.items select.ln,#l1 select.ln{justify-self:start;align-self:flex-start;margin:0 0 8px}
+#cats.insub>*:not(.sub):not(.back){display:none!important}
+#cats button.sub,.subgrid button{background:var(--c);border:0;color:#fff;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:clamp(48px,6.8vh,64px);font-size:.72rem;line-height:1.15;padding:4px 2px}
+#cats button.sub i,.subgrid button i{font-size:19px;color:#fff}
+#cats button.sub[aria-pressed="true"],.subgrid button[aria-pressed="true"]{outline:3px solid var(--ink);outline-offset:1px;font-weight:800}
+#cats button.back{grid-column:1/-1;min-height:36px;background:var(--soft);color:var(--ink);border:0;font-size:.85rem}
+.showcats #cats button.sub{min-height:46px}
+@media (max-height:700px){#cats button.sub{min-height:44px;gap:1px}#cats button.sub i{font-size:16px}}
+.subgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.subbtn{font:inherit;font-size:13px;color:var(--ink);background:var(--soft);border:0;border-radius:999px;padding:5px 12px}
+.items .subbtn,#l1 .subbtn{justify-self:start;align-self:flex-start;margin:0 0 8px}
 </style>
 </head>
 <body>
@@ -170,7 +177,7 @@ select.ln{font:inherit;font-size:14px;color:inherit;background:#e8eafb;border:0;
 </style>
 <section id="sort">
  <div class="mute" id="count" style="text-align:center"></div>
- <div id="card"><div id="hint"></div><div id="amt" class="num"></div><div id="lab"></div><div id="date" class="mute"></div><div id="catname" style="font-weight:700"></div><label id="lnbox">Mes comptes <select id="bline" class="ln"></select></label><div id="found" hidden><span id="ftxt"></span><button id="fok">Déjà fait</button></div></div>
+ <div id="card"><div id="hint"></div><div id="amt" class="num"></div><div id="lab"></div><div id="date" class="mute"></div><div id="catname" style="font-weight:700"></div><div id="found" hidden><span id="ftxt"></span><button id="fok">Déjà fait</button></div></div>
  <div id="cats" role="group" aria-label="Catégorie"><button id="morebtn" type="button" aria-expanded="false">Plus</button><button id="newcat" class="extra" aria-label="Ajouter une catégorie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter</button><div id="nf" hidden><input id="nn" maxlength="18" placeholder="Nom de la catégorie" aria-label="Nom de la catégorie" enterkeyhint="done" autocomplete="off"><button id="nok" style="--c:#1e7bf2">OK</button></div></div>
  <div class="presets"><span>Répartition</span><button data-r="0"><i class="fa-solid fa-ban" aria-hidden="true"></i><span><b>Rien</b><small class="num"></small></span></button><button data-r="0.5"><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i><span><b>Moitié</b><small class="num"></small></span></button><button data-r="1"><i class="fa-solid fa-circle" aria-hidden="true"></i><span><b>Tout</b><small class="num"></small></span></button><button id="amtbtn" aria-expanded="false" aria-controls="custom"><i class="fa-solid fa-pen" aria-hidden="true"></i><span><b>Autre</b><small class="num"></small></span></button></div>
  <div class="amt" id="custom" hidden>
@@ -235,6 +242,7 @@ select.ln{font:inherit;font-size:14px;color:inherit;background:#e8eafb;border:0;
 #lnbox{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;margin-top:4px;opacity:.9}
 .items select.ln,#l1 select.ln{justify-self:start;align-self:flex-start;margin:0 0 8px}
 </style>
+<dialog id="subdlg" aria-label="Sous-catégorie"><b id="subtitle"></b><div id="subgrid" class="subgrid"></div><button type="button" onclick="this.closest('dialog').close()">Fermer</button></dialog>
 <dialog id="sheet" aria-label="Ajouter des dépenses">
  <label class="file">Importer un CSV<input type="file" id="csv" accept=".csv,text/csv" hidden></label>
  <p class="mute" style="text-align:center">ou à la main</p>
@@ -281,9 +289,32 @@ function defLine(t){const c=(D.dec[t.id]||{}).c||cat(t),x=(t.l+" "+(t.n||"")+" "
  return"Divers et exceptionnel"}
 const lineOf=t=>(D.ln||{})[t.id]||defLine(t);
 function setLine(t,v){(D.ln=D.ln||{})[t.id]=v;if(!LINES.Provisions.includes(v))(D.lnl=D.lnl||{})[norm(t.l)]=v;save();render()}
-function fill(sel,t){sel.textContent="";for(const g in LINES){const o=document.createElement("optgroup");o.label=g;LINES[g].forEach(n=>o.append(new Option(n,n)));sel.append(o)}
- sel.value=lineOf(t);sel.setAttribute("aria-label","Ligne Mes comptes pour "+name(t));sel.onchange=()=>setLine(t,sel.value);return sel}
-const picker=t=>{const s=fill(document.createElement("select"),t);s.className="ln";return s};
+// sous-catégories : [nom, symbole, ligne du tableur, indice dans le libellé]
+const GIFT=["Cadeau","gift","Cadeaux"],OTHER=["Autre","ellipsis","Divers et exceptionnel"];
+const SUBS={
+ [A]:[["Courses","basket-shopping","Alimentation"],["Restaurant","utensils","Alimentation",/restau|pizz|\bwok\b|chinois/],["Fast-food","burger","Alimentation",/burger|mcdo|mcdonald|uber|kfc/],["Resto sortie","champagne-glasses","Loisirs et sorties"],GIFT],
+ [T]:[["Carburant","gas-pump","Carburant"],["Péage","road","Divers et exceptionnel",/p[eé]age|sanef|cofiroute/],["Parking","square-parking","Parking"],["Entretien","screwdriver-wrench","Voiture"],["Assurance","shield-halved","Assurances véhicules"],GIFT,OTHER],
+ [H]:[["Achat divers","bag-shopping","Divers et exceptionnel"],["Vêtements","shirt","Divers et exceptionnel",/kiabi|zara|h&m/],["Bricolage","hammer","Divers et exceptionnel",/brico|leroy|castorama/],["Équipement","laptop","Équipement"],["Amazon Prime","box","Amazon",/prime/],GIFT],
+ [L]:[["Loyer","house","Loyer"],["Électricité","bolt","Électricité"],["Gaz","fire","Gaz"],["Eau","droplet","Eau"],["Assurance","shield-halved","Assurance habitation"],["Multirisque","umbrella","Assurance multirisque"],["Équipement","couch","Équipement"],OTHER,GIFT],
+ [V]:[["Sorties","masks-theater","Loisirs et sorties"],["Restaurant","utensils","Loisirs et sorties"],["Voyage","suitcase","Loisirs et sorties"],["Sport","dumbbell","Loisirs et sorties"],GIFT],
+ "Abonnements":[["Internet","wifi","Internet"],["Mobile","mobile-screen-button","Mobile"],["Netflix","film","Netflix"],["YouTube","circle-play","Youtube Premium"],["Amazon","box","Amazon"],["Adobe","photo-film","Adobe Première"],["Claude","wand-magic-sparkles","Abonnement Claude"],OTHER],
+ "Santé":[["Santé","heart-pulse","Divers et exceptionnel"],["Mutuelle","hand-holding-medical","Mutuelle"],GIFT]};
+const subs=c=>SUBS[c]||[["Divers","folder","Divers et exceptionnel"],GIFT];
+const catOf=t=>(D.dec[t.id]||{}).c||cat(t);
+function subOf(t){const list=subs(catOf(t)),line=lineOf(t),x=(t.l+" "+(t.n||"")+" "+(t.b||"")).toLowerCase(),
+  named=n=>list.find(r=>r[0]===n&&r[2]===line);
+ return named((D.sub||{})[t.id])||named((D.subl||{})[norm(t.l)])||list.find(r=>r[2]===line&&r[3]&&r[3].test(x))||list.find(r=>r[2]===line)||[line,"tag",line]}
+function setSub(t,r){(D.sub=D.sub||{})[t.id]=r[0];if(!LINES.Provisions.includes(r[2]))(D.subl=D.subl||{})[norm(t.l)]=r[0];setLine(t,r[2])}
+// tuiles dans le style des catégories
+function tile(c,r,on,fn){const b=document.createElement("button");b.type="button";b.className="sub";b.innerHTML='<i class="fa-solid fa-'+r[1]+'" aria-hidden="true"></i>';b.append(r[0]);
+ const main=[...$("cats").querySelectorAll("[data-c]")].find(x=>x.dataset.c===c);b.style.setProperty("--c",main?main.style.getPropertyValue("--c"):"#9fc3d3");b.setAttribute("aria-pressed",on);b.onclick=fn;return b}
+function closeSubs(){$("cats").classList.remove("insub");$("cats").querySelectorAll(".sub,.back").forEach(e=>e.remove())}
+function openSubs(t){closeSubs();const c=catOf(t),cur=subOf(t)[0];
+ subs(c).forEach(r=>$("cats").append(tile(c,r,r[0]===cur,e=>{e.stopPropagation();closeSubs();document.body.classList.remove("showcats");setSub(t,r)})));
+ const k=document.createElement("button");k.type="button";k.className="back";k.textContent="‹ Catégories";k.onclick=e=>{e.stopPropagation();closeSubs()};$("cats").append(k);$("cats").classList.add("insub")}
+// hors de l'écran de tri (Virer, Vérifier) : les mêmes tuiles dans un panneau
+const picker=t=>{const c=catOf(t),r=subOf(t),b=document.createElement("button");b.type="button";b.className="subbtn";b.innerHTML='<i class="fa-solid fa-'+r[1]+'" aria-hidden="true"></i> ';b.append(r[0]+" ›");
+ b.onclick=()=>{const g=$("subgrid");g.textContent="";$("subtitle").textContent=name(t)+" · "+c;subs(c).forEach(x=>g.append(tile(c,x,x[0]===r[0],()=>{$("subdlg").close();setSub(t,x)})));$("subdlg").showModal()};return b};
 // ---- rapprochement avec les virements lm (moi) et ca
 const TAGS={inter:/\binter\b|intermarch|drive/,essence:/essence|carburant|gasoil|station|total ?energies|\besso\b|\bavia\b/,peage:/p[eé]age|sanef|cofiroute/,uber:/uber/,bk:/burger ?king|\bbk\b/,leclerc:/leclerc/,aldi:/\baldi\b/,carrefour:/carrefour/,brico:/brico|leroy/,amazon:/amazon|amzn/,eau:/\beau\b/,choco:/choco/,bougie:/bougie/,boul:/boulang|bread/,retrait:/retrait/,poste:/poste|recommand|pr[eé]avis/,chinois:/\bwok\b|chinois/,sauc:/saucis/,pizza:/pizz/,sport:/intersport/};
 // libellé d'un virement groupé (ex. « lm alimentation 30/12 ») : jamais rapproché d'une dépense seule
@@ -381,7 +412,7 @@ function cards(){const q=todo(),t=q[0];
 // pastille ronde reprenant la couleur et le symbole du bouton de la catégorie
 function dot(c){const d=document.createElement("span");d.className="dot";const b=[...$("cats").querySelectorAll("[data-c]")].find(x=>x.dataset.c===c);
  if(b){d.style.setProperty("--c",b.style.getPropertyValue("--c"));d.append(b.firstElementChild.cloneNode(true))}return d}
-function chips(t){fill($("bline"),t);$("catname").textContent=cat(t);$("catname").prepend(dot(cat(t)));$("cats").querySelectorAll("[data-c]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===cat(t)))}
+function chips(t){closeSubs();const sb=subOf(t);$("catname").textContent=cat(t)+" · "+sb[0];$("catname").prepend(dot(cat(t)));$("cats").querySelectorAll("[data-c]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===cat(t)))}
 function render(){
  const q=todo().length,by={};let tot=0;
  due().forEach(x=>{const v=share(x),c=key(x);tot+=v;if(v)by[c]=(by[c]||0)+v});
@@ -406,7 +437,7 @@ function render(){
 function openAmt(o){$("custom").hidden=!o;$("cats").hidden=o;$("amtbtn").setAttribute("aria-expanded",o);$("amtbtn").querySelector("b").textContent=o?"Fermer":"Autre"}
 function show(t){tab=t;say("");render()}
 function pay(l){l.forEach(t=>D.paid[t.id]=1);D.last=l.map(t=>t.id);D.hist=D.hist.filter(i=>!(i in D.paid));save();render()}
-function choose(v){const t=todo()[0];if(!t)return;const ln=lineOf(t);D.dec[t.id]={v,c:cat(t)};(D.ln=D.ln||{})[t.id]=ln;D.hist.push(t.id);say("");save();render()}
+function choose(v){const t=todo()[0];if(!t)return;const ln=lineOf(t),sb=subOf(t)[0];D.dec[t.id]={v,c:cat(t)};(D.sub=D.sub||{})[t.id]=sb;(D.ln=D.ln||{})[t.id]=ln;D.hist.push(t.id);say("");save();render()}
 function undo(){const id=D.hist.pop();if(id){delete D.dec[id];save();render()}}
 function ok(){choose(cents()/100)}
 function row(text,label,fn){const d=document.createElement("div");d.className="row";const s=document.createElement("span");s.textContent=text;d.append(s);if(label){const b=document.createElement("button");b.textContent=label;b.onclick=fn;d.append(b)}return d}
@@ -459,16 +490,15 @@ $("catname").onpointerdown=e=>e.stopPropagation();
 $("catname").setAttribute("role","button");$("catname").tabIndex=0;
 $("catname").onclick=e=>{e.stopPropagation();document.body.classList.toggle("showcats")};
 $("catname").onkeydown=e=>{if(e.key==="Enter")$("catname").click()};
-addEventListener("click",e=>{if(e.target.isConnected&&!e.target.closest("#cats"))document.body.classList.remove("showcats")});
+addEventListener("click",e=>{if(e.target.isConnected&&!e.target.closest("#cats")){document.body.classList.remove("showcats");closeSubs()}});
 $("fok").onclick=e=>{const t=todo()[0];if(!t)return;D.paid[t.id]=1;D.last=[t.id];save();say("Noté comme déjà remboursé.");render()};
 $("found").onpointerdown=e=>e.stopPropagation();
-$("lnbox").onpointerdown=e=>e.stopPropagation();
 $("morebtn").onclick=()=>{const o=$("cats").classList.toggle("more");$("morebtn").textContent=o?"Moins":"Plus";$("morebtn").setAttribute("aria-expanded",o)};
 const VIS=[A,T,H,L,V,"Divers"];
 CATS.forEach((c,i)=>{const b=document.createElement("button");b.innerHTML='<i class="fa-solid fa-'+ICONS[i]+'" aria-hidden="true"></i>';b.title=c;b.style.setProperty("--c",COLORS[i]);b.append(c);b.setAttribute("aria-label",c);
  b.dataset.c=c;b.onclick=()=>pick(c);if(!VIS.includes(c))b.className="extra";$("cats").insertBefore(b,VIS.includes(c)?$("morebtn"):$("newcat"));$("mc").add(new Option(c,c))});
 VIS.forEach(c=>$("cats").insertBefore($("cats").querySelector('[data-c="'+c+'"]'),$("morebtn")));
-function pick(c){const t=todo()[0];document.body.classList.remove("showcats");if(!t)return;D.learn[norm(t.l)]=c;if(D.ln)delete D.ln[t.id];if(D.lnl)delete D.lnl[norm(t.l)];save();chips(t)}
+function pick(c){const t=todo()[0];if(!t)return;D.learn[norm(t.l)]=c;if(D.ln)delete D.ln[t.id];if(D.lnl)delete D.lnl[norm(t.l)];if(D.sub)delete D.sub[t.id];if(D.subl)delete D.subl[norm(t.l)];save();chips(t);openSubs(t)}
 // catégories ajoutées à la main
 const CKEY="ma-part-cats";let MINE=[];try{MINE=JSON.parse(localStorage.getItem(CKEY))||[]}catch(e){}
 function addCat(c){const b=document.createElement("button");b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V3h9l9 9-9 9zM8 8h.01"/></svg>';b.append(c);b.className="extra";b.dataset.c=c;b.style.setProperty("--c",["#00a884","#f4511e","#4c5bea","#d81b60","#689f1f"][CATS.length%5]);b.onclick=()=>pick(c);CATS.push(c);$("cats").insertBefore(b,$("newcat"));$("mc").add(new Option(c,c))}
@@ -505,7 +535,7 @@ document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{const c=cents();
  c.onpointermove=e=>{if(x0===null)return;dx=e.clientX-x0;c.style.transform=`translateX(${dx}px) rotate(${dx/24}deg)`;$("hint").textContent=dx>80?"Valider":dx<-80?"Rien à rendre":""};
  c.onpointerup=c.onpointercancel=e=>{if(x0===null)return;x0=null;c.style.transform="";$("hint").textContent="";if(e.type==="pointerup"){if(dx>80){if($("fok").hidden)ok();else say("Déjà viré ? Choisis avec les boutons.")}else if(dx<-80)choose(0)}};
 }
-addEventListener("keydown",e=>{if($("sheet").open||/INPUT|BUTTON|SELECT/.test(e.target.tagName)||tab!=="sort")return;if(e.key==="ArrowRight")ok();if(e.key==="ArrowLeft")choose(0)});
+addEventListener("keydown",e=>{if($("sheet").open||/INPUT|BUTTON/.test(e.target.tagName)||tab!=="sort")return;if(e.key==="ArrowRight")ok();if(e.key==="ArrowLeft")choose(0)});
 function real(){if(demo){demo=false;D=S;D.tx=[]}}
 $("add").onclick=()=>{const l=$("ml").value.trim()||"Dépense",a=round(parseFloat($("ma").value.replace(/[\s€]/g,"").replace(",",".")));if(!(a>0)){say("Indique le montant payé.");return}real();
  const n=new Date(),d=new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);

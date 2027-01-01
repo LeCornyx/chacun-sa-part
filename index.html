@@ -98,6 +98,9 @@ section{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap
 #virg{font-size:2.4rem;line-height:1;font-weight:800;padding:0 2px}
 #msg:empty{display:none}
 #card{flex:1 0 auto}
+#fok{background:#2a8de0;border-color:#2a8de0;color:#fff}
+#list .line{flex-wrap:wrap}#list .line>span{flex:1 0 100%}#list .line .copy{flex:1}
+.items{padding:0 6px}.items .row{font-size:.8rem}
 #logo{width:34px;height:34px;flex:none;filter:drop-shadow(0 1px 3px #0003)}
 @media (max-width:339px){#logo{display:none}}
 #who{flex:0 0 100%;display:flex;background:var(--soft);border-radius:14px;padding:3px}
@@ -277,7 +280,7 @@ function match(){
    c.push({t,v,s:word&&sum?3:word?2:1,g:Math.abs(g)});
   })});
   c.sort((x,y)=>y.s-x.s||x.g-y.g);
-  c.forEach(({t,v,s})=>{if(used[v.id]||(M[t.id]&&M[t.id][who]))return;used[v.id]=1;(M[t.id]=M[t.id]||{})[who]={v:v.a,s,d:v.d,l:v.l}});
+  c.forEach(({t,v,s})=>{if(used[v.id]||(M[t.id]&&M[t.id][who]))return;used[v.id]=1;(M[t.id]=M[t.id]||{})[who]={v:v.a,s,d:v.d,l:v.l,id:v.id}});
   // un seul virement pour plusieurs petites dépenses du même type (ex. péages)
   if(min)free(who).forEach(v=>{const vt=tags(v.l);for(const k of vt){
    const c=tx.filter(t=>!(M[t.id]&&M[t.id][who])&&!(who==="lm"&&D.no[t.id])&&debTags(t).includes(k)&&days(v.d,t.d)>=-6&&days(v.d,t.d)<=14).slice(-6);
@@ -287,6 +290,20 @@ function match(){
  });
  // les deux virements font exactement le total : c'est réglé
  tx.forEach(t=>{const m=M[t.id];if(m&&m.lm&&m.ca&&near(m.lm.v+m.ca.v,-t.a)&&Math.abs(days(m.lm.d,t.d))<=7)m.lm.s=3});
+ // totaux exacts : lm + ca = une ou deux dépenses, même sous un autre nom ; seulement si une seule solution
+ const inWin=(v,t)=>{const g=days(v.d,t.d);return g>=-10&&g<=30};
+ free("lm").sort((a,b)=>a.d.localeCompare(b.d)).forEach(l=>{
+  const c=tx.filter(t=>!(/cadeau/i.test(l.l)&&cat(t)===A)&&!(t.id in D.paid)&&!D.no[t.id]&&inWin(l,t)&&!(M[t.id]&&M[t.id].lm&&M[t.id].lm.s===3));
+  const solve=groups=>{const out=[];groups.forEach(g=>{const T=g.reduce((n,t)=>n-t.a,0),known=g.reduce((n,t)=>n+((M[t.id]&&M[t.id].ca||{}).v||0),0),need=T-l.a-known;
+   if(known&&Math.abs(need)<=.025)out.push({g,T});
+   else if(!known)free("ca").forEach(v=>{if(Math.abs(need-v.a)<=.025&&g.every(t=>inWin(v,t)))out.push({g,T,v})})});return out};
+  let sol=solve(c.map(t=>[t]));
+  if(!sol.length)sol=solve(c.flatMap((t,i)=>c.slice(i+1).map(u=>[t,u])));
+  if(sol.length!==1)return;
+  const {g,T,v}=sol[0];used[l.id]=1;if(v)used[v.id]=1;
+  g.forEach(t=>{const m=M[t.id]=M[t.id]||{};if(m.lm)delete used[m.lm.id];m.lm={v:round(-t.a*l.a/T),s:3,d:l.d,l:l.l,id:l.id};
+   if(v&&!m.ca)m.ca={v:round(-t.a*v.a/T),s:3,d:v.d,l:v.l,id:v.id}});
+ });
  M.used=used;return MEMO=M;
 }
 const sure=t=>{const m=match()[t.id];return !!(m&&m.lm&&m.lm.s===3&&!D.no[t.id])};
@@ -310,7 +327,7 @@ const cents=()=>flip(shown());
 const setShown=c=>setCents(flip(c));
 function setCents(c){c=Math.max(0,Math.min(max(),c));const v=flip(c);$("eu").value=Math.floor(v/100);$("ct").value=String(v%100).padStart(2,"0");
  $("split").textContent="Moi "+eur(c/100)+" · elle "+eur((max()-c)/100);
- $("ok").textContent="Valider "+eur(c/100);
+ $("ok").textContent=($("fok").hidden?"Valider ":"Virer quand même ")+eur(c/100);
  let preset=false;
  document.querySelectorAll("[data-r]").forEach(b=>{const v=Math.round(max()*b.dataset.r),on=c===v;preset=preset||on;b.setAttribute("aria-pressed",on);b.querySelector("small").textContent=eur(v/100)});
  $("amtbtn").classList.toggle("on",!preset);$("amtbtn").querySelector("small").textContent=preset?"au choix":eur(c/100)}
@@ -341,7 +358,9 @@ function render(){
   const [n,c,g,f]=d.children,lot=vlabel(k);
   g.setAttribute("aria-label","Copier le libellé "+lot);g.onclick=async()=>{try{await navigator.clipboard.writeText(lot);say("Libellé copié : "+lot)}catch(e){say("Libellé : "+lot)}};n.textContent=k;n.prepend(dot(k));const sm=document.createElement("small");sm.textContent=lot;sm.style.display="block";sm.className="mute";n.append(sm);c.textContent=eur(v);c.setAttribute("aria-label","Copier "+eur(v));f.setAttribute("aria-label","Virement "+k+" fait");
   c.onclick=async()=>{try{await navigator.clipboard.writeText(v.toFixed(2).replace(".",","));say("Montant copié : "+eur(v))}catch(e){say("Copie impossible ici.")}};
-  f.onclick=()=>pay(due().filter(x=>D.dec[x.id].c===k));L.append(d)});
+  f.onclick=()=>pay(due().filter(x=>D.dec[x.id].c===k));L.append(d);
+  const it=document.createElement("div");it.className="items";due().filter(x=>D.dec[x.id].c===k&&share(x)).forEach(x=>{const h=(match()[x.id]||{}).lm;
+   it.append(row(fr(x.d)+" "+name(x)+" · "+eur(share(x))+(h?" · peut-être payé : « "+h.l.replace(/^vir (lm|im) /i,"")+" » "+eur(h.v):""),"Déjà payé",()=>pay([x])))});L.append(it)});
  if(tab==="sort")cards();if(tab==="check")checks();
 }
 function openAmt(o){$("custom").hidden=!o;$("cats").hidden=o;$("amtbtn").setAttribute("aria-expanded",o);$("amtbtn").querySelector("b").textContent=o?"Fermer":"Autre"}
@@ -355,13 +374,23 @@ function lists(){const M=match();
  return{auto:D.tx.filter(t=>sure(t)&&!(t.id in D.paid)),
   doubt:D.tx.filter(t=>!settled(t)&&M[t.id]),
   lone:(D.vir||[]).filter(v=>!M.used[v.id]&&!grouped(v)&&(!D.since||v.d>=D.since))}}
+const cname=v=>"« "+v.l.replace(/^vir (lm|im|ca) /i,"")+" » "+eur(v.a)+" le "+fr(v.d);
+function ideas(l,M){const cas=(D.vir||[]).filter(v=>v.who==="ca"&&!M.used[v.id]&&!grouped(v)&&Math.abs(days(v.d,l.d))<=20);
+ return D.tx.filter(t=>!settled(t)&&-t.a>=l.a-.02&&days(l.d,t.d)>=-10&&days(l.d,t.d)<=30).map(t=>{
+  const a=-t.a,known=((M[t.id]||{}).ca||{}).v||0;let gap=Math.min(Math.abs(a/2-l.a),Math.abs(a-known-l.a)),v=null;
+  cas.forEach(c=>{const g=Math.abs(a-l.a-c.a);if(g<gap){gap=g;v=c}});
+  return{t,v,known,gap}}).filter(x=>x.gap<=Math.max(10,-x.t.a*.25)).sort((a,b)=>a.gap-b.gap).slice(0,3)}
+const withca=x=>x.v?" + ca "+cname(x.v):x.known?" + ca déjà "+eur(x.known):"";
 const line=t=>fr(t.d)+" "+name(t)+" "+eur(-t.a);
 const desc=t=>{const m=match()[t.id]||{};return line(t)+(m.lm?" ← lm "+eur(m.lm.v)+" « "+m.lm.l.replace(/^vir (lm|im) /i,"")+" »":"")+(m.ca?" / ca "+eur(m.ca.v):"")};
 function checks(){const x=lists(),q=todo();
  $("stats").textContent=D.tx.length+" dépenses · "+x.auto.length+" reconnues comme remboursées · "+q.length+" à trier, dont "+x.doubt.length+" avec un indice.";
  $("s1").textContent="Reconnues automatiquement ("+x.auto.length+")";$("s2").textContent="Virements sans dépense ("+x.lone.length+")";
  $("l1").textContent="";x.auto.forEach(t=>$("l1").append(row(desc(t),"Non",()=>{D.no[t.id]=1;save();render()})));
- $("l2").textContent="";x.lone.forEach(v=>$("l2").append(row(fr(v.d)+" "+v.who+" "+eur(v.a)+" « "+v.l.replace(/^vir (lm|im|ca) /i,"")+" »")));
+ $("l2").textContent="";const M=match();x.lone.filter(v=>v.who==="lm").forEach(l=>{const h=row("lm "+cname(l));h.style.fontWeight=700;$("l2").append(h);
+  const c=ideas(l,M);if(!c.length)$("l2").append(row("Aucune dépense ne correspond."));
+  c.forEach(y=>$("l2").append(row("↳ "+line(y.t)+withca(y),"Payé",()=>pay([y.t]))))});
+ x.lone.filter(v=>v.who==="ca").forEach(v=>$("l2").append(row("ca "+cname(v))));
  $("since").value=D.since||""}
 function report(){const x=lists(),other=todo().filter(t=>cat(t)==="Divers");
  return["Analyse de l'outil Chacun sa part. Vérifie les rapprochements et les catégories.",
@@ -369,7 +398,7 @@ function report(){const x=lists(),other=todo().filter(t=>cat(t)==="Divers");
  "","RECONNUES ("+x.auto.length+")",...x.auto.map(t=>desc(t)+" ["+cat(t)+"]"),
  "","À TRIER ("+todo().length+")",...todo().map(t=>desc(t)+" ["+cat(t)+"]"),
  "","À VIRER",...due().map(t=>line(t)+" → "+eur(share(t))+" ["+D.dec[t.id].c+"]"),
- "","VIREMENTS SANS DÉPENSE ("+x.lone.length+")",...x.lone.map(v=>fr(v.d)+" "+v.who+" "+eur(v.a)+" "+v.l),
+ "","VIREMENTS SANS DÉPENSE ("+x.lone.length+")",...x.lone.flatMap(v=>[fr(v.d)+" "+v.who+" "+eur(v.a)+" "+v.l,...(v.who==="lm"?ideas(v,match()).map(y=>"   peut-être : "+line(y.t)+withca(y)):[])]),
  "","EN DIVERS : "+(other.map(name).join(", ")||"aucune")].join("\n")}
 $("copy").onclick=async()=>{const r=report();try{await navigator.clipboard.writeText(r);say("Analyse copiée : colle-la dans la discussion.")}catch(e){$("report").hidden=false;$("report").value=r;$("report").select();say("Sélectionne le texte et copie-le.")}};
 $("since").onchange=e=>{D.since=e.target.value;save();render()};
@@ -421,7 +450,7 @@ document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{const c=cents();
 {const c=$("card");let x0=null,dx=0;
  c.onpointerdown=e=>{x0=e.clientX;dx=0;c.setPointerCapture(e.pointerId)};
  c.onpointermove=e=>{if(x0===null)return;dx=e.clientX-x0;c.style.transform=`translateX(${dx}px) rotate(${dx/24}deg)`;$("hint").textContent=dx>80?"Valider":dx<-80?"Rien à rendre":""};
- c.onpointerup=c.onpointercancel=e=>{if(x0===null)return;x0=null;c.style.transform="";$("hint").textContent="";if(e.type==="pointerup"){if(dx>80)ok();else if(dx<-80)choose(0)}};
+ c.onpointerup=c.onpointercancel=e=>{if(x0===null)return;x0=null;c.style.transform="";$("hint").textContent="";if(e.type==="pointerup"){if(dx>80){if($("fok").hidden)ok();else say("Déjà viré ? Choisis avec les boutons.")}else if(dx<-80)choose(0)}};
 }
 addEventListener("keydown",e=>{if($("sheet").open||/INPUT|BUTTON/.test(e.target.tagName)||tab!=="sort")return;if(e.key==="ArrowRight")ok();if(e.key==="ArrowLeft")choose(0)});
 function real(){if(demo){demo=false;D=S;D.tx=[]}}

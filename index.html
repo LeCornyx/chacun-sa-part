@@ -313,9 +313,10 @@ const todo=()=>D.tx.filter(t=>!(t.id in D.dec)&&!settled(t));
 const due=()=>D.tx.filter(t=>t.id in D.dec&&!settled(t));
 // part proposée : ce qu'il reste après le virement ca, sinon la moitié (en centimes)
 const guess=t=>{const c=(match()[t.id]||{}).ca;return c&&c.s>1&&c.v<=-t.a+.02?Math.max(0,Math.round((-t.a-c.v)*100)):Math.round(-t.a*50)};
+const what=v=>" « "+v.l.replace(/^vir (lm|im|ca) /i,"")+" »";
 function found(t){const m=match()[t.id]||{},p=[];
- if(m.lm)p.push("Déjà viré ? "+eur(m.lm.v)+" « "+m.lm.l.replace(/^vir /i,"")+" » le "+fr(m.lm.d));
- else if(m.ca)p.push("ca a viré "+eur(m.ca.v)+" · il reste "+eur(Math.max(0,-t.a-m.ca.v)));
+ if(m.lm)p.push("Déjà viré ? "+eur(m.lm.v)+" « "+m.lm.l.replace(/^vir /i,"")+" » le "+fr(m.lm.d)+(m.ca?" · ca "+eur(m.ca.v)+what(m.ca):""));
+ else if(m.ca)p.push("ca a viré "+eur(m.ca.v)+what(m.ca)+" le "+fr(m.ca.d)+" · il reste "+eur(Math.max(0,-t.a-m.ca.v)));
  $("found").hidden=!p.length;$("ftxt").textContent=p[0]||"";$("fok").hidden=!m.lm}
 const fr=d=>d.split("-").reverse().slice(0,2).join("/");
 const share=t=>{const x=D.dec[t.id];return x.v!==undefined?x.v:round(-t.a*x.p)};
@@ -359,8 +360,8 @@ function render(){
   g.setAttribute("aria-label","Copier le libellé "+lot);g.onclick=async()=>{try{await navigator.clipboard.writeText(lot);say("Libellé copié : "+lot)}catch(e){say("Libellé : "+lot)}};n.textContent=k;n.prepend(dot(k));const sm=document.createElement("small");sm.textContent=lot;sm.style.display="block";sm.className="mute";n.append(sm);c.textContent=eur(v);c.setAttribute("aria-label","Copier "+eur(v));f.setAttribute("aria-label","Virement "+k+" fait");
   c.onclick=async()=>{try{await navigator.clipboard.writeText(v.toFixed(2).replace(".",","));say("Montant copié : "+eur(v))}catch(e){say("Copie impossible ici.")}};
   f.onclick=()=>pay(due().filter(x=>D.dec[x.id].c===k));L.append(d);
-  const it=document.createElement("div");it.className="items";due().filter(x=>D.dec[x.id].c===k&&share(x)).forEach(x=>{const h=(match()[x.id]||{}).lm;
-   it.append(row(fr(x.d)+" "+name(x)+" · "+eur(share(x))+(h?" · peut-être payé : « "+h.l.replace(/^vir (lm|im) /i,"")+" » "+eur(h.v):""),"Déjà payé",()=>pay([x])))});L.append(it)});
+  const it=document.createElement("div");it.className="items";due().filter(x=>D.dec[x.id].c===k&&share(x)).forEach(x=>{const m=match()[x.id]||{},h=m.lm;
+   it.append(row(fr(x.d)+" "+name(x)+" · "+eur(share(x))+(h?" · peut-être payé : « "+h.l.replace(/^vir (lm|im) /i,"")+" » "+eur(h.v):"")+(m.ca?" · ca "+eur(m.ca.v)+what(m.ca):""),"Déjà payé",()=>pay([x])))});L.append(it)});
  if(tab==="sort")cards();if(tab==="check")checks();
 }
 function openAmt(o){$("custom").hidden=!o;$("cats").hidden=o;$("amtbtn").setAttribute("aria-expanded",o);$("amtbtn").querySelector("b").textContent=o?"Fermer":"Autre"}
@@ -382,7 +383,7 @@ function ideas(l,M){const cas=(D.vir||[]).filter(v=>v.who==="ca"&&!M.used[v.id]&
   return{t,v,known,gap}}).filter(x=>x.gap<=Math.max(10,-x.t.a*.25)).sort((a,b)=>a.gap-b.gap).slice(0,3)}
 const withca=x=>x.v?" + ca "+cname(x.v):x.known?" + ca déjà "+eur(x.known):"";
 const line=t=>fr(t.d)+" "+name(t)+" "+eur(-t.a);
-const desc=t=>{const m=match()[t.id]||{};return line(t)+(m.lm?" ← lm "+eur(m.lm.v)+" « "+m.lm.l.replace(/^vir (lm|im) /i,"")+" »":"")+(m.ca?" / ca "+eur(m.ca.v):"")};
+const desc=t=>{const m=match()[t.id]||{};return line(t)+(m.lm?" ← lm "+eur(m.lm.v)+" « "+m.lm.l.replace(/^vir (lm|im) /i,"")+" »":"")+(m.ca?" / ca "+eur(m.ca.v)+what(m.ca):"")};
 function checks(){const x=lists(),q=todo();
  $("stats").textContent=D.tx.length+" dépenses · "+x.auto.length+" reconnues comme remboursées · "+q.length+" à trier, dont "+x.doubt.length+" avec un indice.";
  $("s1").textContent="Reconnues automatiquement ("+x.auto.length+")";$("s2").textContent="Virements sans dépense ("+x.lone.length+")";
